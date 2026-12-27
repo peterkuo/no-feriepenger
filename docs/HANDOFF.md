@@ -50,3 +50,11 @@
 - **本機 Git**：已完成 `main` 分支乾淨提交（`v001 · Beta`）。
 - **待辦（GH 單線解耦）**：**待 GH 發布員統一建倉、推送、啟用 Pages 與投遞 `directory-queue`**（標註 `data-region="NO"`、`Beta` 標籤）。
 - **Local 清單**：已透過 `catalog.mjs --add no-feriepenger "NO Feriepenger Calculator"` 登記。
+
+## GitHub 發布紀錄（GH 發布員）
+- **發布時間**：2026-12-27T15:23:50.471Z
+- **GitHub 儲存庫**：https://github.com/peterkuo/no-feriepenger（Public，分支 `main`）
+- **Pages 來源**：`main` 根目錄（`/`）
+- **正式網址**：https://peterkuo.github.io/no-feriepenger/
+- **發布版號**：v001
+- **公關佇列**：已透過 `publish-app.mjs no-feriepenger --sync --queue` 投遞至 `webApps` 待合批收錄。
