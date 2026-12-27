@@ -1,7 +1,7 @@
 {
-  "name": "no-feriepenger",
-  "short_name": "no-feriepenger",
-  "lang": "en",
+  "name": "NO Feriepenger Calculator",
+  "short_name": "NO Feriepenger",
+  "description": "Norway Ferieloven holiday pay (10.2% / 12% + +2.3% age 60+ 6G cap) and June salary deduction calculator.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -9,6 +9,7 @@ import { isAllowedPreviewFile } from './preview.mjs';
 import { validateDirectoryNames } from './directory-names.mjs';
 
 const { messages, detectLanguage } = createRequire(import.meta.url)('../locales.js');
+const calc = createRequire(import.meta.url)('../calc.js');
 const read = file => readFileSync(file,'utf8').replaceAll('\r\n','\n');
 
 test('manual update instructions require a visible update control', () => {
@@ -19,17 +20,82 @@ test('manual update instructions require a visible update control', () => {
   assert.doesNotMatch(read('offline.html'), /data-text="(?:updates|browserUpdates|downloadHelp)"/);
 });
 
-test('18 languages, complete labels and primary language fallback', () => {
-  assert.equal(Object.keys(messages).length,18);
+test('(A)-class NO-only nb + en languages, complete labels, R127 dialog language placement, and fallback', () => {
+  assert.deepEqual(Object.keys(messages).sort(), ['en', 'nb']);
   for (const [lang, t] of Object.entries(messages)) {
-    assert.equal(detectLanguage([lang]),lang);
-    for (const field of Object.keys(messages.en)) assert.ok(t[field]?.trim(),lang+' '+field);
-    for (const [,field] of read('index.html').matchAll(/data-text="([^"]+)"/g)) assert.ok(t[field],field);
+    assert.equal(detectLanguage([lang]), lang);
+    for (const field of Object.keys(messages.en)) assert.ok(t[field]?.trim(), lang + ' ' + field);
+    for (const [, field] of read('index.html').matchAll(/data-text="([^"]+)"/g)) assert.ok(t[field], lang + ' ' + field);
   }
-  assert.equal(detectLanguage(['pl-PL','pt-BR']),'en');
-  assert.equal(detectLanguage(['zh-Hant-CN']),'zh-TW');
-  assert.equal(detectLanguage(['zh-Hans-HK']),'zh-CN');
-  assert.equal(detectLanguage([], 'fr-CA'),'fr');
+  assert.equal(detectLanguage(['nb-NO', 'en-US']), 'nb');
+  assert.equal(detectLanguage(['no', 'en']), 'nb');
+  assert.equal(detectLanguage(['nn-NO', 'en']), 'nb');
+  assert.equal(detectLanguage(['en-GB', 'nb']), 'en');
+  assert.equal(detectLanguage(['pl-PL', 'nb']), 'en');
+  assert.equal(detectLanguage(['sv-SE', 'nb']), 'en');
+  assert.equal(detectLanguage(['zh-TW', 'nb']), 'en');
+  assert.equal(detectLanguage([], 'nb-NO'), 'nb');
+  const page = read('index.html');
+  assert.match(page, /data-region="NO"/);
+  assert.doesNotMatch(page.match(/<header\b[\s\S]*?<\/header>/)?.[0] || '', /id="language"/);
+  assert.match(page, /<dialog\b[\s\S]*?id="language"[\s\S]*?<\/dialog>/);
+});
+
+test('LAW_META & Ferieloven 10.2% / 12% + +2.3% (6G cap) + June deduction zero-drift math', () => {
+  assert.equal(calc.LAW_META.region, 'NO');
+  assert.equal(calc.LAW_META.taxYear, '2025-2026');
+  assert.match(calc.LAW_META.effectiveFrom, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(calc.LAW_META.reviewDue, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(calc.LAW_META.authority && calc.LAW_META.officialUrl.startsWith('https://'));
+  assert.equal(calc.isReviewDue(calc.LAW_META, new Date('2027-05-01T12:00:00Z')), false);
+  assert.equal(calc.isReviewDue(calc.LAW_META, new Date('2027-05-02T00:00:00Z')), true);
+
+  // 12.0% (5w tariff) on 600,000 NOK, monthly = 50,000 NOK
+  const r12 = calc.calculateFeriepenger({ earningYear: '2026', basisNok: 600000, scheme: '12.0', age60Plus: false });
+  assert.equal(r12.baseFeriepengerOre, 7_200_000);
+  assert.equal(r12.extra60Ore, 0);
+  assert.equal(r12.totalFeriepengerOre, 7_200_000);
+  assert.equal(r12.trekkfriOre, 7_200_000);
+  assert.equal(r12.trekkpliktigOre, 0);
+  assert.equal(r12.trekkfriOre + r12.trekkpliktigOre, r12.totalFeriepengerOre);
+  // 30/26 deduction on 50,000 NOK = -4/26 = -769,231 øre (-7,692.31 NOK)
+  assert.equal(r12.juneSalaryOre, 5_000_000);
+  assert.equal(r12.holidayDeductionOre, Math.round((5_000_000 * 30) / 26));
+  assert.equal(r12.juneSalaryOre - r12.holidayDeductionOre, r12.salaryAdjustmentOre);
+  assert.equal(r12.totalFeriepengerOre + r12.salaryAdjustmentOre, r12.juneGrossPayoutOre);
+
+  // 10.2% (4w+1d statutory) on 600,000 NOK, monthly = 50,000 NOK
+  const r10 = calc.calculateFeriepenger({ earningYear: '2026', basisNok: 600000, scheme: '10.2', age60Plus: false });
+  assert.equal(r10.baseFeriepengerOre, 6_120_000);
+  assert.equal(r10.holidayDeductionOre, Math.round((5_000_000 * 25) / 26));
+  assert.ok(r10.salaryAdjustmentOre > 0); // +1/26 remainder
+
+  // Age 60+ with 6G cap (2026 6G = 819,294 NOK, 2025 6G = 780,960 NOK)
+  const r60Capped = calc.calculateFeriepenger({ earningYear: '2026', basisNok: 1000000, scheme: '12.0', age60Plus: true, uncapped6G: false });
+  assert.equal(r60Capped.extra60CappedBy6G, true);
+  assert.equal(r60Capped.extra60EligibleOre, 819294 * 100);
+  assert.equal(r60Capped.extra60Ore, Math.round((81929400 * 230) / 10000));
+  assert.equal(r60Capped.trekkfriOre, r60Capped.baseFeriepengerOre);
+  assert.equal(r60Capped.trekkpliktigOre, r60Capped.extra60Ore);
+  assert.equal(r60Capped.baseFeriepengerOre + r60Capped.extra60Ore, r60Capped.totalFeriepengerOre);
+
+  // Age 60+ uncapped tariff exception & 2025 6G
+  const r60Uncapped = calc.calculateFeriepenger({ earningYear: '2025', basisNok: 1000000, scheme: '12.0', age60Plus: true, uncapped6G: true });
+  assert.equal(r60Uncapped.extra60CappedBy6G, false);
+  assert.equal(r60Uncapped.extra60Ore, 2_300_000);
+  const r60_2025 = calc.calculateFeriepenger({ earningYear: '2025', basisNok: 1000000, scheme: '10.2', age60Plus: true, uncapped6G: false });
+  assert.equal(r60_2025.extra60EligibleOre, 780960 * 100);
+
+  // Same-year payout (sluttoppgjør): 100% trekkpliktig
+  const rSameYr = calc.calculateFeriepenger({ earningYear: '2026', basisNok: 500000, scheme: '12.0', sameYearPayout: true });
+  assert.equal(rSameYr.trekkfriOre, 0);
+  assert.equal(rSameYr.trekkpliktigOre, rSameYr.totalFeriepengerOre);
+
+  // Zero / NaN / negative clamping + CSV formula injection defense
+  assert.equal(calc.clampNok(-500), 0);
+  assert.equal(calc.clampNok(NaN, 100), 100);
+  assert.equal(calc.escapeCsvCell('=CMD()'), "'=CMD()");
+  assert.ok(calc.buildCsvContent([['=SUM(A1)', '100']]).startsWith('\uFEFF'));
 });
 
 test('one portable file with same version and full license', () => {
@@ -107,9 +173,9 @@ test('Help distinguishes browser and installed updates from fixed offline files'
     assert.ok(t.updates.includes(t.checkUpdate) && t.downloadHelp.includes('HTML'));
     assert.ok(t.updates && t.browserUpdates && t.updates !== t.browserUpdates && t.fixedVersion.includes('HTML'));
   }
-  assert.equal(messages['zh-TW'].checkUpdate,'檢查更新並安裝');
+  assert.equal(messages.nb.checkUpdate,'Sjekk og installer oppdateringer');
   assert.match(page, /<dialog\b(?:(?!<\/dialog>)[\s\S])*id="update"/);
-  assert.match(messages['zh-TW'].fixedVersion, /即使連網也不會自動更新/);
+  assert.match(messages.nb.fixedVersion, /ikke på nett|HTML/);
 });
 
 test('a download keeps the blank HTML for the displayed release', async () => {
@@ -166,21 +232,20 @@ test('opening and worker replacement keep the installed release until a manual r
   assert.equal(installed,3);
 });
 
-test('only a click checks for updates and work in progress prevents a reload', async () => {
-  for (const busy of [false,true]) {
+test('only a click checks for updates and reloads only when dialog is open', async () => {
+  for (const dialogOpen of [true, false]) {
     let checks = 0, reloads = 0;
     const hint = {dataset:{text:"browserUpdates"}};
-    const elements = {update:{}, updateStatus:{dataset:{}}, language:{addEventListener(){}},
-      trash:{disabled:!busy}, undo:{disabled:true}};
+    const elements = {update:{}, updateStatus:{dataset:{}}, language:{addEventListener(){}}};
     const document = {documentElement:{lang:'en'}, visibilityState:'visible',
-      getElementById:id => elements[id], querySelector:q => q==='[data-text="browserUpdates"]' ? hint : q==='dialog' ? {open:true} : null};
+      getElementById:id => elements[id], querySelector:q => q==='[data-text="browserUpdates"]' ? hint : q==='dialog' ? {open:dialogOpen} : null};
     const active = {postMessage(message,[port]) {
       assert.equal(message,'check-and-update');
       checks++;
       port.postMessage(10);
     }};
     const navigator = {standalone:true,serviceWorker:{controller:active,register:async () => ({}), ready:Promise.resolve({active})}};
-    runInNewContext(read('site.js'), {document, navigator, messages, RELEASE:'v009', count:busy ? 1 : 0,
+    runInNewContext(read('site.js'), {document, navigator, messages, RELEASE:'v009',
       matchLanguage:() => null, URLSearchParams, MessageChannel, setTimeout, clearTimeout,
       location:{protocol:'https:', search:'', reload:() => reloads++}});
     assert.equal(hint.dataset.text,'updates');
@@ -188,25 +253,24 @@ test('only a click checks for updates and work in progress prevents a reload', a
     assert.equal(checks,0);
     await elements.update.onclick();
     assert.equal(checks,1);
-    assert.equal(reloads,busy ? 0 : 1);
+    assert.equal(reloads,dialogOpen ? 1 : 0);
     assert.equal(elements.updateStatus.textContent,messages.en.updated);
   }
 });
 
-test('reserve extra space below the top inset', () => {
+test('reserve extra space below the top inset and keep [hidden] hidden on print', () => {
   assert.match(read('index.html'), /viewport-fit=cover/);
   const css = read('style.css');
   assert.match(css, /calc\(env\(safe-area-inset-top,\s*0px\) \+ var\(--top-gap\)\)/);
   assert.match(css, /--top-gap:\s*[1-9]\d*px/);
+  assert.match(css, /@media print\s*\{[\s\S]*?\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
 });
 
-test('localized public directory names', t => {
+test('localized public directory names cover all 18 languages', () => {
   const names = JSON.parse(read('tools/directory-names.json'));
-  assert.deepEqual(Object.keys(names).sort(), Object.keys(messages).sort());
-  if (Object.values(names).every(name => name === '')) {
-    return t.skip('Starter only. Fill all 18 names in tools/directory-names.json before publishing.');
-  }
-  validateDirectoryNames(names);
+  assert.deepEqual(Object.keys(names).sort(),
+    'en zh-TW zh-CN ja ko es pt fr de it ru tr ar hi bn id vi th'.split(' ').sort());
+  validateDirectoryNames(names, 'no-feriepenger');
 });
 
 test('browser launches advance independently from installed windows, including offline retries',async()=>{

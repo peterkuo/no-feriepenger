@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-region="NO">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="author" content="TaiOne">
   <meta name="theme-color" content="#f5f3ec">
-  <meta name="description" content="no-feriepenger — a simple offline counter for phones, tablets and desktops.">
+  <meta name="description" content="Norway Ferieloven holiday pay calculator: 10.2% (4w+1d) vs 12% (5w tariff), +2.3% age 60+ (6G cap), June trekkfri payout and 25/26 vs 30/26 salary adjustment.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="no-feriepenger">
-  <meta property="og:description" content="no-feriepenger — a simple offline counter for phones, tablets and desktops.">
-  <title>no-feriepenger</title>
+  <meta property="og:title" content="NO Feriepenger Calculator">
+  <meta property="og:description" content="Calculate Norway 10.2%/12% feriepenger, +2.3% over-60 supplement (6G cap), and June salary deduction offline.">
+  <title>NO Feriepenger Calculator</title>
   <!-- web:head -->
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/app-192.png">
@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./version.js"></script>
   <script defer src="./locales.js"></script>
+  <script defer src="./calc.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./site.js"></script>
   <script defer src="./download.js"></script>
@@ -24,22 +25,205 @@
   <!-- /web:head -->
 </head>
 <body>
-  <main>
-    <header>
-      <strong dir="ltr">no-feriepenger</strong>
-      <small id="version" dir="ltr"></small>
-      <button id="help" aria-label="Help" aria-haspopup="dialog">?</button>
+  <main data-region="NO">
+    <header class="topbar">
+      <div class="brand">
+        <div class="title-row">
+          <strong id="appTitle" data-text="appTitle">NO Feriepenger Calculator</strong>
+          <span class="region-badge" data-text="regionBadge">NO Only</span>
+        </div>
+        <span class="ver-wrap" dir="ltr">
+          <small id="version"></small>
+          <small class="byline">· Beta by TaiOne</small>
+        </span>
+      </div>
+      <div class="top-actions">
+        <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+      </div>
     </header>
-    <output id="value" dir="ltr">0</output>
-    <section dir="ltr">
-      <button id="subtract" aria-label="−1">−</button>
-      <button id="add" aria-label="+1">+</button>
-    </section>
-    <button id="reset" data-text="clear">Clear</button>
+
+    <div id="lawReviewBanner" class="review-banner" role="status" hidden>
+      <svg class="banner-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+      <span id="lawReviewText"></span>
+    </div>
+
+    <div class="mobile-tabs" role="tablist" aria-label="View switch">
+      <button id="tabCalc" type="button" class="tab-btn" role="tab" aria-selected="true" data-text="tabCalc">Inputs</button>
+      <button id="tabBreakdown" type="button" class="tab-btn" role="tab" aria-selected="false" data-text="tabBreakdown">June &amp; Export</button>
+    </div>
+
+    <div class="workspace-grid">
+      <section id="heroCard" class="card hero-card" aria-live="polite">
+        <div class="hero-head">
+          <span id="heroLabel" class="label">June payout (trekkfri)</span>
+          <div class="pill-group">
+            <span id="schemePill" class="status-pill">12.0% · 5w tariff</span>
+            <span id="taxPill" class="status-pill pill-soft">Trekkfri June</span>
+          </div>
+        </div>
+        <div class="hero-metric">
+          <output id="heroOutput" dir="ltr">0 kr</output>
+        </div>
+        <div id="heroSub" class="sub-metric" dir="ltr"></div>
+        <div class="kpi-strip">
+          <div class="kpi-cell">
+            <span data-text="kpiEarned">Total feriepenger</span>
+            <strong id="kpiEarnedVal" class="num" dir="ltr">0 kr</strong>
+          </div>
+          <div class="kpi-cell">
+            <span data-text="kpiTrekkfri">Trekkfri (tax-free payout)</span>
+            <strong id="kpiTrekkfriVal" class="num accent-text" dir="ltr">0 kr</strong>
+          </div>
+          <div class="kpi-cell">
+            <span data-text="kpiTrekkpliktig">Taxable (trekkpliktig)</span>
+            <strong id="kpiTaxableVal" class="num" dir="ltr">0 kr</strong>
+          </div>
+        </div>
+      </section>
+
+      <section id="panelCalc" class="card controls-card tab-panel">
+        <div class="field">
+          <span class="label" data-text="yearLabel">Earning year → June payout</span>
+          <div class="seg-row" role="group">
+            <button id="year2026Btn" type="button" class="seg-btn" data-year="2026" aria-pressed="true" data-text="year2026">2026 → Jun 2027 (6G 819k)</button>
+            <button id="year2025Btn" type="button" class="seg-btn" data-year="2025" aria-pressed="false" data-text="year2025">2025 → Jun 2026 (6G 781k)</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="basisInput" class="label" data-text="basisLabel">Holiday pay basis (Feriepengegrunnlag)</label>
+          <div class="input-box">
+            <input id="basisInput" type="number" size="1" inputmode="decimal" min="0" max="100000000" step="1000" value="600000">
+            <span class="unit-tag" dir="ltr">NOK</span>
+          </div>
+          <small class="field-hint" data-text="basisHint">Gross eligible earnings from the earning year (excl. prior feriepenger).</small>
+          <div class="preset-row" role="group" aria-label="Quick salary presets">
+            <button type="button" class="preset-btn" data-preset="450000">450k</button>
+            <button type="button" class="preset-btn" data-preset="600000">600k</button>
+            <button type="button" class="preset-btn" data-preset="750000">750k</button>
+            <button type="button" class="preset-btn" data-preset="900000">900k</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label" data-text="schemeLabel">Holiday entitlement &amp; rate</span>
+          <div class="seg-row" role="group">
+            <button id="scheme10Btn" type="button" class="seg-btn seg-tall" data-scheme="10.2" aria-pressed="false">
+              <strong data-text="scheme10Title">10.2%</strong>
+              <small data-text="scheme10Sub">4w + 1d (25 days · Ferieloven)</small>
+            </button>
+            <button id="scheme12Btn" type="button" class="seg-btn seg-tall" data-scheme="12.0" aria-pressed="true">
+              <strong data-text="scheme12Title">12.0%</strong>
+              <small data-text="scheme12Sub">5w (30 days · Tariff)</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <button id="age60Btn" type="button" class="toggle-btn" aria-pressed="false">
+            <svg class="check-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path class="tick" d="M7.5 12.5l3 3 6-6.5"/></svg>
+            <span class="toggle-copy">
+              <strong data-text="age60Label">Age 60+ during holiday year (+2.3% / 6th week)</strong>
+              <small id="age60SubText">Statutory +2.3% is capped at 6G.</small>
+            </span>
+          </button>
+        </div>
+
+        <details id="advancedBox" class="advanced-box">
+          <summary data-text="advancedSummary">June salary adjustment &amp; exceptions</summary>
+          <div class="advanced-body">
+            <button id="juneToggleBtn" type="button" class="toggle-btn compact" aria-pressed="true">
+              <svg class="check-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path class="tick" d="M7.5 12.5l3 3 6-6.5"/></svg>
+              <span data-text="juneToggleLabel">Include June salary settlement (fastlønn 25/26 or 30/26)</span>
+            </button>
+
+            <div id="monthlyWrap" class="field">
+              <label for="monthlyInput" class="label" data-text="monthlyLabel">June monthly salary (Månedslønn)</label>
+              <div class="monthly-row">
+                <div class="input-box">
+                  <input id="monthlyInput" type="number" size="1" inputmode="decimal" min="0" max="100000000" step="500" value="50000">
+                  <span class="unit-tag" dir="ltr">NOK</span>
+                </div>
+                <button id="monthlyAutoBtn" type="button" class="btn-chip" data-text="monthlyAutoBtn">Auto 1/12</button>
+              </div>
+            </div>
+
+            <button id="uncapped6GBtn" type="button" class="toggle-btn compact" aria-pressed="false">
+              <svg class="check-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path class="tick" d="M7.5 12.5l3 3 6-6.5"/></svg>
+              <span data-text="uncapped6GLabel">Employer pays +2.3% above 6G (tariff exception)</span>
+            </button>
+
+            <button id="sameYearBtn" type="button" class="toggle-btn compact" aria-pressed="false">
+              <svg class="check-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path class="tick" d="M7.5 12.5l3 3 6-6.5"/></svg>
+              <span data-text="sameYearLabel">Paid in earning year / sluttoppgjør (withholding tax applies)</span>
+            </button>
+          </div>
+        </details>
+      </section>
+
+      <section id="panelBreakdown" class="card breakdown-card tab-panel">
+        <div class="print-header">
+          <strong data-text="appTitle">NO Feriepenger Calculator</strong>
+          <span id="printMeta" dir="ltr"></span>
+        </div>
+        <h2 class="section-title" data-text="bdHeading">June Settlement Breakdown</h2>
+        <dl class="breakdown-list">
+          <div class="bd-row">
+            <dt id="bdBaseLabel">Ordinary feriepenger (12.0%)</dt>
+            <dd id="bdBaseVal" class="num" dir="ltr">0 kr</dd>
+          </div>
+          <div id="bdExtraRow" class="bd-row" hidden>
+            <dt data-text="bdExtra60">Age 60+ supplement (+2.3%)</dt>
+            <dd id="bdExtraVal" class="num" dir="ltr">0 kr</dd>
+          </div>
+          <div class="bd-row bd-subtotal">
+            <dt data-text="bdTotalEarned">Total earned feriepenger</dt>
+            <dd id="bdTotalEarnedVal" class="num" dir="ltr">0 kr</dd>
+          </div>
+          <div id="bdSalaryRow" class="bd-row">
+            <dt data-text="bdJuneSalary">June regular monthly salary</dt>
+            <dd id="bdSalaryVal" class="num" dir="ltr">0 kr</dd>
+          </div>
+          <div id="bdDeductRow" class="bd-row">
+            <dt id="bdDeductLabel">Holiday deduction (30/26 mo.)</dt>
+            <dd id="bdDeductVal" class="num" dir="ltr">0 kr</dd>
+          </div>
+          <div id="bdAdjRow" class="bd-row">
+            <dt id="bdAdjLabel">Net salary adjustment (−4/26)</dt>
+            <dd id="bdAdjVal" class="num" dir="ltr">0 kr</dd>
+          </div>
+          <div class="bd-row bd-total">
+            <dt id="bdJunePayoutLabel">June payout (trekkfri)</dt>
+            <dd id="bdJunePayoutVal" class="num accent-text" dir="ltr">0 kr</dd>
+          </div>
+        </dl>
+
+        <p id="sixGCappedNote" class="cap-note" hidden></p>
+
+        <div class="action-row">
+          <button id="copySummary" type="button" class="btn-primary">
+            <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span data-text="copySummary">Copy summary</span>
+          </button>
+          <button id="printBtn" type="button" class="btn-secondary">
+            <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            <span data-text="printBtn">Print / A4</span>
+          </button>
+          <button id="exportCsv" type="button" class="btn-secondary">
+            <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <span data-text="exportCsv">CSV</span>
+          </button>
+          <button id="resetBtn" type="button" class="btn-ghost" data-text="reset">Reset</button>
+        </div>
+
+        <p id="disclaimerShort" class="disclaimer" data-text="disclaimerShort"></p>
+      </section>
+    </div>
   </main>
+
   <dialog aria-labelledby="guide">
     <form method="dialog">
-      <h2 id="guide" data-text="help">Help</h2>
+      <h2 id="guide" data-text="help">Help &amp; Ferieloven Rules</h2>
       <button id="close" aria-label="Close">×</button>
     </form>
     <div class="lang-row">
@@ -47,6 +231,18 @@
       <select id="language" aria-label="Language"></select>
     </div>
     <button id="share" type="button" data-text="share">Share</button>
+
+    <section class="help-section">
+      <h3 data-text="rulesHeading">Norway Ferieloven Legal Basis</h3>
+      <p data-text="rulesRateNote"></p>
+      <p data-text="rulesJuneNote"></p>
+    </section>
+
+    <section class="help-section">
+      <h3 data-text="regionHeading">Applicable Region &amp; Disclaimer</h3>
+      <p data-text="regionNotice"></p>
+    </section>
+
     <!-- web:install -->
     <button id="update" type="button" data-text="checkUpdate" hidden>Check for updates and install</button>
     <p data-text="browserUpdates"></p>
@@ -77,6 +273,10 @@
       </div>
     </footer>
   </dialog>
-  <div id="toast" popover="manual" role="status" aria-live="polite"></div>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite">
+    <span id="toastMsg"></span>
+    <button id="toastUndo" type="button" hidden>Undo</button>
+  </div>
 </body>
 </html>
