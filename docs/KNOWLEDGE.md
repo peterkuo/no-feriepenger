@@ -39,4 +39,4 @@
 
 ## 📥 第四層：近期討論收件區（待壓縮）
 
-（已壓縮歸整完畢）
+- `2027-01-01`｜**A 軌 `calculator-kit` 同位取代踩坑：`logic.if` 的 `originField` 覆寫與 `app.js` 模組解構**｜(1) `engine.mjs` 對 `logic.if` 失敗分支若只設 `field` 而未設 `errorField`，`originField` 會誤抓第一個通過的條件參數（如 `customMonthly`）；在 `descriptor.json` 補 `"errorField": "monthlyNok"` 即可精準歸因，並已立案提案 **`R320`** 送共用庫根治。(2) 舊版 `app.js` 直接呼叫 `calc.js` 頂層函式，轉為 UMD `noFeriepengerCalc` 後須在 `app.js` 頂部顯式解構。(3) `calc.js` `buildCsvContent` 採雙軌 `formatCsvCell`，數值 `-57692.31` 保留真負數、文字公式 `=CMD()` 維持跳脫。

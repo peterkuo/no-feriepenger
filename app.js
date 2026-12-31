@@ -1,8 +1,20 @@
 'use strict';
 
+const {
+  LAW_META,
+  MAX_BASIS_NOK,
+  fromOre,
+  isReviewDue,
+  normalizeInput,
+  calculateFeriepenger,
+  buildCsvContent
+} = globalThis.noFeriepengerCalc;
+
 const el = id => document.getElementById(id);
 const STORAGE_LANG_KEY = 'no-feriepenger.language';
 const STORAGE_STATE_KEY = 'no-feriepenger.state.v1';
+const STORAGE_STATE_V2_KEY = 'no-feriepenger.state.v2';
+const STATE_SCHEMA_VERSION = 2;
 
 const DEFAULT_STATE = Object.freeze({
   earningYear: '2026',
@@ -75,40 +87,189 @@ function t() {
   return messages[currentLang()] || messages.en;
 }
 
+function normalizePersistedState(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const norm = normalizeInput(parsed);
+  return {
+    ...norm,
+    activeTab: parsed.activeTab === 'breakdown' ? 'breakdown' : 'calc'
+  };
+}
+
+function toV2Record(s) {
+  return {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    earningYear: s.earningYear,
+    basisNok: s.basisNok,
+    scheme: s.scheme,
+    age60Plus: s.age60Plus,
+    includeJuneSettlement: s.includeJuneSettlement,
+    customMonthly: s.customMonthly,
+    monthlyNok: s.monthlyNok,
+    uncapped6G: s.uncapped6G,
+    sameYearPayout: s.sameYearPayout,
+    activeTab: s.activeTab
+  };
+}
+
+function toV1Record(s) {
+  return {
+    earningYear: s.earningYear,
+    basisNok: s.basisNok,
+    scheme: s.scheme,
+    age60Plus: s.age60Plus,
+    includeJuneSettlement: s.includeJuneSettlement,
+    customMonthly: s.customMonthly,
+    monthlyNok: s.monthlyNok,
+    uncapped6G: s.uncapped6G,
+    sameYearPayout: s.sameYearPayout,
+    activeTab: s.activeTab
+  };
+}
+
+function isValidV2State(parsed) {
+  return Boolean(
+    parsed &&
+    typeof parsed === 'object' &&
+    !Array.isArray(parsed) &&
+    parsed.schemaVersion === STATE_SCHEMA_VERSION &&
+    typeof parsed.basisNok === 'number' &&
+    Number.isFinite(parsed.basisNok) &&
+    parsed.basisNok >= 0 &&
+    parsed.basisNok <= MAX_BASIS_NOK
+  );
+}
+
 function loadState() {
+  // Non-destructive v1 -> v2 read/migration: preserves corrupt or future v2 blobs untouched.
   try {
-    const raw = localStorage.getItem(STORAGE_STATE_KEY);
-    if (!raw) return { ...DEFAULT_STATE };
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_STATE };
-    const norm = normalizeInput(parsed);
-    return {
-      ...norm,
-      activeTab: parsed.activeTab === 'breakdown' ? 'breakdown' : 'calc'
-    };
+    const rawV2 = localStorage.getItem(STORAGE_STATE_V2_KEY);
+    if (rawV2 !== null) {
+      const parsedV2 = JSON.parse(rawV2);
+      if (isValidV2State(parsedV2)) {
+        return normalizePersistedState(parsedV2) || { ...DEFAULT_STATE };
+      }
+      if (parsedV2 && typeof parsedV2.schemaVersion === 'number' && parsedV2.schemaVersion > STATE_SCHEMA_VERSION) {
+        return { ...DEFAULT_STATE };
+      }
+      // Existing invalid v2 data is preserved without overwriting it from v1.
+      return { ...DEFAULT_STATE };
+    }
+  } catch {
+    return { ...DEFAULT_STATE };
+  }
+
+  try {
+    const rawV1 = localStorage.getItem(STORAGE_STATE_KEY);
+    if (!rawV1) return { ...DEFAULT_STATE };
+    const parsedV1 = JSON.parse(rawV1);
+    const migrated = normalizePersistedState(parsedV1);
+    if (!migrated) return { ...DEFAULT_STATE };
+    const serializedV2 = JSON.stringify(toV2Record(migrated));
+    try {
+      if (localStorage.getItem(STORAGE_STATE_V2_KEY) === null) {
+        localStorage.setItem(STORAGE_STATE_V2_KEY, serializedV2);
+      }
+    } catch {}
+    return migrated;
   } catch {
     return { ...DEFAULT_STATE };
   }
 }
 
 function saveState(s) {
+  const v1 = toV1Record(s);
+  const v2 = toV2Record(s);
+  // Keep v1 mirror in sync losslessly so rollback to v001 preserves all saved inputs & preferences.
   try {
-    localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify({
-      earningYear: s.earningYear,
-      basisNok: s.basisNok,
-      scheme: s.scheme,
-      age60Plus: s.age60Plus,
-      includeJuneSettlement: s.includeJuneSettlement,
-      customMonthly: s.customMonthly,
-      monthlyNok: s.monthlyNok,
-      uncapped6G: s.uncapped6G,
-      sameYearPayout: s.sameYearPayout,
-      activeTab: s.activeTab
-    }));
+    localStorage.setItem(STORAGE_STATE_V2_KEY, JSON.stringify(v2));
+  } catch {}
+  try {
+    localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(v1));
   } catch {}
 }
 
 let state = loadState();
+
+const invalidFields = new Set();
+const pausedActions = new Set();
+const DRAFT_OUTPUT_SELECTOR = '#heroCard,#panelBreakdown,#heroOutput';
+
+function parseStrictNokField(field) {
+  if (!field) return { ok: false, value: null };
+  if (field.validity && field.validity.badInput) {
+    return { ok: false, value: null };
+  }
+  const parsed = globalThis.CalculatorKit.parseStrictInputNumber(String(field.value ?? ''), {
+    digits: 2,
+    decimal: '.',
+    group: ',',
+    allowGrouping: true,
+    allowSpaceGrouping: true,
+    signed: false,
+    min: 0n,
+    max: BigInt(MAX_BASIS_NOK) * 100n
+  });
+  if (parsed.status !== 'ok') {
+    return { ok: false, value: null };
+  }
+  return { ok: true, value: fromOre(globalThis.CalculatorKit.toSafeIntegerOrThrow(parsed.value)) };
+}
+
+function syncDraftLock() {
+  const hasInvalid = invalidFields.size > 0;
+  const exportSelector = 'button:is([id*="copy" i],[id*="print" i],[id*="csv" i],[id*="export" i])';
+  if (hasInvalid) {
+    for (const action of document.querySelectorAll(exportSelector)) {
+      if (!action.disabled) {
+        action.disabled = true;
+        pausedActions.add(action);
+      }
+    }
+  } else {
+    for (const action of pausedActions) action.disabled = false;
+    pausedActions.clear();
+  }
+  for (const node of document.querySelectorAll(DRAFT_OUTPUT_SELECTOR)) {
+    node.classList.toggle('pending-value', hasInvalid);
+  }
+}
+
+function setFieldInvalid(field, alertId, message) {
+  if (!field) return;
+  invalidFields.add(field.id);
+  let alert = el(alertId);
+  if (!alert) {
+    alert = document.createElement('small');
+    alert.id = alertId;
+    alert.className = 'draft-alert';
+    alert.setAttribute('role', 'alert');
+    const host = field.closest('.input-box') || field;
+    host.insertAdjacentElement('afterend', alert);
+  }
+  alert.textContent = message;
+  field.setAttribute('aria-errormessage', alertId);
+  field.setAttribute('aria-invalid', 'true');
+  syncDraftLock();
+}
+
+function clearFieldInvalid(field, alertId) {
+  if (!field) return;
+  invalidFields.delete(field.id);
+  const alert = el(alertId);
+  if (alert) alert.remove();
+  field.removeAttribute('aria-invalid');
+  field.removeAttribute('aria-errormessage');
+  syncDraftLock();
+}
+
+function refreshDraftMessages() {
+  const dict = t();
+  const basisAlert = el('draftAlert');
+  if (basisAlert) basisAlert.textContent = dict.draftAlertBasis;
+  const monthlyAlert = el('draftAlertMonthly');
+  if (monthlyAlert) monthlyAlert.textContent = dict.draftAlertMonthly;
+}
 
 function formatOre(ore, showDecimals = false) {
   const nok = fromOre(ore);
@@ -144,7 +305,7 @@ function syncMobileTabs() {
 function syncInputs() {
   el('year2026Btn').setAttribute('aria-pressed', String(state.earningYear === '2026'));
   el('year2025Btn').setAttribute('aria-pressed', String(state.earningYear === '2025'));
-  if (document.activeElement !== el('basisInput')) {
+  if (!invalidFields.has('basisInput') && document.activeElement !== el('basisInput')) {
     el('basisInput').value = String(state.basisNok);
   }
   for (const btn of document.querySelectorAll('.preset-btn')) {
@@ -155,7 +316,7 @@ function syncInputs() {
   el('age60Btn').setAttribute('aria-pressed', String(state.age60Plus));
   el('juneToggleBtn').setAttribute('aria-pressed', String(state.includeJuneSettlement));
   el('monthlyWrap').hidden = !state.includeJuneSettlement;
-  if (document.activeElement !== el('monthlyInput')) {
+  if (!invalidFields.has('monthlyInput') && document.activeElement !== el('monthlyInput')) {
     const val = state.customMonthly ? state.monthlyNok : Math.round((state.basisNok / 12) * 100) / 100;
     el('monthlyInput').value = String(val);
   }
@@ -225,7 +386,7 @@ function renderResults() {
 
   el('bdSalaryVal').textContent = formatOre(res.juneSalaryOre);
   el('bdDeductLabel').textContent = dict.bdDeduction.replaceAll('{days}', String(res.vacationDays));
-  el('bdDeductVal').textContent = '−' + formatOre(res.holidayDeductionOre);
+  el('bdDeductVal').textContent = (res.holidayDeductionOre ? '−' : '') + formatOre(res.holidayDeductionOre);
   const adjSignStr = res.adjustmentDays >= 0 ? '+' + res.adjustmentDays : '−' + Math.abs(res.adjustmentDays);
   el('bdAdjLabel').textContent = dict.bdAdjustment.replaceAll('{adjDays}', adjSignStr);
   el('bdAdjVal').textContent = formatSignedOre(res.salaryAdjustmentOre);
@@ -264,6 +425,7 @@ function translate() {
     const key = node.dataset.text;
     if (dict[key] !== undefined) node.textContent = dict[key];
   }
+  refreshDraftMessages();
   const moreApps = el('moreApps');
   if (moreApps) moreApps.setAttribute('aria-label', dict.moreAppsAria);
   const fb = el('feedback');
@@ -317,21 +479,32 @@ el('tabBreakdown').addEventListener('click', () => {
 el('year2026Btn').addEventListener('click', () => updateState({ earningYear: '2026' }));
 el('year2025Btn').addEventListener('click', () => updateState({ earningYear: '2025' }));
 
-el('basisInput').addEventListener('input', e => {
-  const raw = e.target.value;
-  const val = raw === '' ? 0 : clampNok(raw, 0);
-  state.basisNok = val;
+function handleBasisDraft() {
+  const field = el('basisInput');
+  const parsed = parseStrictNokField(field);
+  if (!parsed.ok) {
+    setFieldInvalid(field, 'draftAlert', t().draftAlertBasis);
+    return;
+  }
+  clearFieldInvalid(field, 'draftAlert');
+  state.basisNok = parsed.value;
   if (!state.customMonthly) {
-    state.monthlyNok = Math.round((val / 12) * 100) / 100;
+    state.monthlyNok = Math.round((parsed.value / 12) * 100) / 100;
   }
   saveState(state);
   syncInputs();
   renderResults();
-});
+}
+
+for (const type of ['input', 'change', 'blur']) {
+  el('basisInput').addEventListener(type, handleBasisDraft);
+}
 
 for (const btn of document.querySelectorAll('.preset-btn')) {
   btn.addEventListener('click', () => {
     const preset = Number(btn.dataset.preset) || 600000;
+    clearFieldInvalid(el('basisInput'), 'draftAlert');
+    el('basisInput').value = String(preset);
     updateState({ basisNok: preset });
   });
 }
@@ -339,18 +512,32 @@ for (const btn of document.querySelectorAll('.preset-btn')) {
 el('scheme10Btn').addEventListener('click', () => updateState({ scheme: '10.2' }));
 el('scheme12Btn').addEventListener('click', () => updateState({ scheme: '12.0' }));
 el('age60Btn').addEventListener('click', () => updateState({ age60Plus: !state.age60Plus }));
-el('juneToggleBtn').addEventListener('click', () => updateState({ includeJuneSettlement: !state.includeJuneSettlement }));
-
-el('monthlyInput').addEventListener('input', e => {
-  const raw = e.target.value;
-  const val = raw === '' ? 0 : clampNok(raw, 0);
-  state.customMonthly = true;
-  state.monthlyNok = val;
-  saveState(state);
-  renderResults();
+el('juneToggleBtn').addEventListener('click', () => {
+  const next = !state.includeJuneSettlement;
+  if (!next) clearFieldInvalid(el('monthlyInput'), 'draftAlertMonthly');
+  updateState({ includeJuneSettlement: next });
 });
 
+function handleMonthlyDraft() {
+  const field = el('monthlyInput');
+  const parsed = parseStrictNokField(field);
+  if (!parsed.ok) {
+    setFieldInvalid(field, 'draftAlertMonthly', t().draftAlertMonthly);
+    return;
+  }
+  clearFieldInvalid(field, 'draftAlertMonthly');
+  state.customMonthly = true;
+  state.monthlyNok = parsed.value;
+  saveState(state);
+  renderResults();
+}
+
+for (const type of ['input', 'change', 'blur']) {
+  el('monthlyInput').addEventListener(type, handleMonthlyDraft);
+}
+
 el('monthlyAutoBtn').addEventListener('click', () => {
+  clearFieldInvalid(el('monthlyInput'), 'draftAlertMonthly');
   updateState({ customMonthly: false });
 });
 
@@ -376,7 +563,7 @@ function buildSummaryText() {
   const payoutLabels = getPayoutLabels(dict, res.config);
   if (res.config.includeJuneSettlement) {
     lines.push(`${dict.bdJuneSalary}: ${formatOre(res.juneSalaryOre)}`);
-    lines.push(`${dict.bdDeduction.replaceAll('{days}', String(res.vacationDays))}: −${formatOre(res.holidayDeductionOre)}`);
+    lines.push(`${dict.bdDeduction.replaceAll('{days}', String(res.vacationDays))}: ${res.holidayDeductionOre ? '−' : ''}${formatOre(res.holidayDeductionOre)}`);
     lines.push(`${payoutLabels.bd}: ${formatOre(res.juneGrossPayoutOre)}`);
   }
   lines.push(`${dict.kpiTrekkfri}: ${formatOre(res.trekkfriOre)} | ${dict.kpiTrekkpliktig}: ${formatOre(res.trekkpliktigOre)}`);
@@ -407,12 +594,14 @@ async function copyText(text) {
 }
 
 el('copySummary').addEventListener('click', async () => {
+  if (invalidFields.size > 0) return;
   const dict = t();
   const ok = await copyText(buildSummaryText());
   showToast(ok ? dict.copied : dict.copyFallback);
 });
 
 el('printBtn').addEventListener('click', () => {
+  if (invalidFields.size > 0) return;
   showToast(t().printToast);
   if (typeof window.print === 'function') {
     try { window.print(); } catch {}
@@ -420,6 +609,7 @@ el('printBtn').addEventListener('click', () => {
 });
 
 el('exportCsv').addEventListener('click', () => {
+  if (invalidFields.size > 0) return;
   const dict = t();
   const res = calculateFeriepenger(state);
   const rows = [
@@ -432,7 +622,7 @@ el('exportCsv').addEventListener('click', () => {
     [dict.kpiTrekkfri, fromOre(res.trekkfriOre)],
     [dict.kpiTrekkpliktig, fromOre(res.trekkpliktigOre)],
     [dict.bdJuneSalary, fromOre(res.juneSalaryOre)],
-    [dict.bdDeduction.replaceAll('{days}', String(res.vacationDays)), -fromOre(res.holidayDeductionOre)],
+    [dict.bdDeduction.replaceAll('{days}', String(res.vacationDays)), res.holidayDeductionOre === 0 ? 0 : -fromOre(res.holidayDeductionOre)],
     [getPayoutLabels(dict, res.config).bd, fromOre(res.juneGrossPayoutOre)]
   ];
   const csv = buildCsvContent(rows);
@@ -451,6 +641,8 @@ el('exportCsv').addEventListener('click', () => {
 el('resetBtn').addEventListener('click', () => {
   const prev = { ...state };
   const dict = t();
+  clearFieldInvalid(el('basisInput'), 'draftAlert');
+  clearFieldInvalid(el('monthlyInput'), 'draftAlertMonthly');
   state = { ...DEFAULT_STATE, activeTab: state.activeTab };
   saveState(state);
   syncInputs();
@@ -458,6 +650,8 @@ el('resetBtn').addEventListener('click', () => {
   showToast(dict.resetDone, {
     undoLabel: dict.undo,
     onUndo: () => {
+      clearFieldInvalid(el('basisInput'), 'draftAlert');
+      clearFieldInvalid(el('monthlyInput'), 'draftAlertMonthly');
       state = prev;
       saveState(state);
       syncInputs();

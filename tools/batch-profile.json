@@ -1,0 +1,49 @@
+{
+  "version": "2.0.0",
+  "sourceVersion": "calculator-kit-1.1.0",
+  "shared": [
+    "calc-kit.js",
+    "tools/calculator-kit/calc-kit.css",
+    "tools/calculator-kit/runtime/json-schema-check.mjs",
+    "tools/calculator-kit/runtime/numeric.mjs",
+    "tools/calculator-kit/runtime/calendar.mjs",
+    "tools/calculator-kit/runtime/guardrails.mjs",
+    "tools/calculator-kit/runtime/primitives.mjs",
+    "tools/calculator-kit/runtime/validate.mjs",
+    "tools/calculator-kit/runtime/engine.mjs",
+    "tools/calculator-kit/runtime/runtime-ui.mjs"
+  ],
+  "artifacts": [
+    "calc-descriptor.js",
+    "tools/calculator-kit/descriptor.json",
+    "tools/calculator-kit/calculator-kit.lock.json",
+    "tools/oracles/index.json"
+  ],
+  "checks": {
+    "amountInput": {
+      "kind": "amount",
+      "basis": "NO-FP-AMOUNT-001: Non-negative NOK with up to 2 decimals (øre), rejecting negatives, excess precision, and malformed grouping",
+      "regional": true
+    },
+    "basisNokField": {
+      "kind": "field",
+      "basis": "NO-FP-FIELD-BASIS-001: Invalid basisNok retracts totalFeriepengerOre and recovers cleanly",
+      "regional": true
+    },
+    "customMonthlyField": {
+      "kind": "field",
+      "basis": "NO-FP-FIELD-MONTHLY-001: Invalid custom monthlyNok retracts juneGrossPayoutOre when customMonthly is enabled",
+      "regional": true
+    },
+    "sixGCap2026Boundary": {
+      "kind": "boundary",
+      "basis": "NO-FP-BOUNDARY-6G-2026: Age 60+ +2.3% caps strictly at 6G = 819,294.00 NOK (81,929,400 øre)",
+      "regional": true
+    },
+    "sixGCap2025Boundary": {
+      "kind": "boundary",
+      "basis": "NO-FP-BOUNDARY-6G-2025: 2025 earning year caps Age 60+ +2.3% at 6G = 780,960.00 NOK (78,096,000 øre)",
+      "regional": true
+    }
+  }
+}

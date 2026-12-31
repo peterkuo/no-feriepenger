@@ -763,7 +763,7 @@ footer { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1r
 }
 #toastUndo {
   min-width: 44px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--accent-soft);
@@ -824,3 +824,12 @@ footer { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1r
     scroll-behavior: auto !important;
   }
 }
+
+.draft-alert {
+  display: block;
+  color: #8c2f1f;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+body .pending-value { display: none !important; }

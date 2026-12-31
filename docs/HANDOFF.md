@@ -58,3 +58,25 @@
 - **正式網址**：https://peterkuo.github.io/no-feriepenger/
 - **發布版號**：v001
 - **公關佇列**：已透過 `publish-app.mjs no-feriepenger --sync --queue` 投遞至 `webApps` 待合批收錄。
+
+## v002 本機候選增量
+
+phase6 wave5 NO-FERIEPENGER-P2-001 負基數留在欄內但改算零 local_candidate（已併入下方 A 軌 `calculator-kit` v002 同位取代並升級為 `CalculatorKit.parseStrictInputNumber` 嚴格解析與雙語警示）。
+
+## A 軌 `calculator-kit` 同位取代紀錄（`v002 · Beta`）
+
+- **完成日期**：2027-01-01（`batch-17-no-feriepenger`）
+- **版號**：`v002 · Beta`（依 `origin/main` `v001` 正常進版；`LAW_META.reviewDue` 維持 `2027-05-01` 不自動順延）
+- **法規與 R0 雙核**：`check-law-spec.mjs no-feriepenger --require-r0-verified` **PASS**（`R0-VERIFIED`，2 官方來源，5 手算點檢，2 筆雙核紀錄）。
+- **單一引擎架構**：
+  - 新增 `tools/calculator-kit/descriptor.json`（含 `no-ferieloven-2025` / `no-ferieloven-2026` 半開區間 `ruleSets`）、`tools/oracles/index.json`（11 組獨立 Oracle 含 `LAW-SPEC.md` 全部 5 筆點檢）、`docs/PARITY-MATRIX.md`（15 項全數 `preserved` / `improved`，零功能閹割）。
+  - 由 `regional-calc.mjs --upgrade no-feriepenger` 編譯產出 `calc-kit.js`、`calc-descriptor.js`、`tools/calculator-kit/calculator-kit.lock.json`、`tools/calculator-kit/runtime/*.mjs`、`tools/batch-profile.json`、`tools/batch-probes.mjs`。
+  - `calc.js` 改為薄層 UMD 轉接器（單一引擎由 `CalculatorKit.createCalculatorEngine(CalculatorDescriptor)` 驅動），保留既有公開簽章並新增嚴格 `evaluate()`；`app.js` 解構 `noFeriepengerCalc`、納管 `NO-FERIEPENGER-P2-001`（零元扣薪無負號＋`#basisInput` / `#monthlyInput` 無效草稿攔截與 `.pending-value`＋雙語 `#draftAlert`），並以 `no-feriepenger.state.v1` ↔ `v2` 非破壞性遷移與無損投影保障可回退性。
+  - `sw.js` 納管 `./calc-kit.js` 與 `./calc-descriptor.js`；`offline.html` 重建一致並通過 `file://` 與 `history.mjs` `fixedHTML` 驗證；`#toastUndo` 補至 `min-height: 44px`。
+- **全套驗收結果**：
+  - 三方對拍（舊版 `HEAD:calc.js` × 新 `calculator-kit` 引擎 × 11 組獨立 Oracle）：**2,500 / 2,500 matched**、**11 / 11 Oracle verified**、**10,000 / 10,000 invariants passed**（0 regression / 0 bothWrong / 0 unresolved）。
+  - 突變測試：M01–M13 全攔截；M14 對應 `boundary` 探針移除亦成功攔截（`Missing required R230 probe coverage in oracles.r230Probes for: boundary`）。
+  - `node --test tools/verify.mjs`：**22 / 22 PASS**（含 1,200 組性質不變量、雙向遷移／回退演練、雙軌 CSV 安全、P2-001 回歸）。
+  - `node tools/verify-calc-app.mjs no-feriepenger --require-law-spec --smoke`：**PASS**（11 Oracle、5 R230 checks、`stability-lint --strict` **0 error / 0 warn**、`stability-smoke` **8 / 8 gates**）。
+  - 雙端 Chrome CDP 實機截圖與自評（評審團 2.1）：**94 / 100（0 P0 / 0 P1，含 R203 最短路徑）**；`1280×800` `shRatio = 1.0`、`headerH = 44px`；`390×844` Tab 1 `shRatio = 1.07`、`headerH = 44px`、Tab 2 `shRatio = 1.0`；0 console/runtime errors、`offline.html` `file://` 正常。
+- **跨專案提案**：已以 `audit.mjs submit` 投遞 **`R320`**（id `3481`），回報 `calculator-kit/runtime/engine.mjs` `logic.if` `originField` 誤將通過條件欄位（`customMonthly`）覆寫失敗分支欄位（`monthlyNok`）之共用母版問題（本案已於 `descriptor.json` 標註 `"errorField": "monthlyNok"` 安全避開）。

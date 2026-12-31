@@ -1,0 +1,585 @@
+{
+  "schemaVersion": "1.0.0",
+  "appId": "no-feriepenger",
+  "cases": [
+    {
+      "id": "NO-FP-2026-SPOT1-102-500K",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "no-ferieloven-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "Ferieloven-s10",
+        "docs/LAW-SPEC.md#Case1"
+      ],
+      "input": {
+        "earningYear": "2026",
+        "basisNok": "500000",
+        "scheme": "10.2",
+        "age60Plus": false,
+        "includeJuneSettlement": true,
+        "customMonthly": false,
+        "uncapped6G": false,
+        "sameYearPayout": false
+      },
+      "expected": {
+        "baseFeriepengerOre": "5100000",
+        "extra60Ore": "0",
+        "totalFeriepengerOre": "5100000",
+        "trekkfriOre": "5100000",
+        "trekkpliktigOre": "0",
+        "juneSalaryOre": "4166667",
+        "holidayDeductionOre": "4006411",
+        "salaryAdjustmentOre": "160256",
+        "juneGrossPayoutOre": "5260256"
+      },
+      "derivation": [
+        "10.2% of 500,000.00 NOK (50,000,000 øre) = 5,100,000 øre (51,000.00 NOK)",
+        "Under 60 -> extra60Ore = 0, trekkfri = 5,100,000, trekkpliktig = 0",
+        "Auto monthly = HALF_UP(50,000,000 / 12) = 4,166,667 øre",
+        "25/26 deduction = HALF_UP(4,166,667 * 25 / 26) = 4,006,411 øre; adjustment = +160,256 øre; June payout = 5,260,256 øre"
+      ]
+    },
+    {
+      "id": "NO-FP-2026-SPOT2-120-600K",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "no-ferieloven-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "Ferieloven-s10",
+        "docs/LAW-SPEC.md#Case2"
+      ],
+      "input": {
+        "earningYear": "2026",
+        "basisNok": "600000",
+        "scheme": "12.0",
+        "age60Plus": false,
+        "includeJuneSettlement": true,
+        "customMonthly": false,
+        "uncapped6G": false,
+        "sameYearPayout": false
+      },
+      "expected": {
+        "baseFeriepengerOre": "7200000",
+        "extra60Ore": "0",
+        "totalFeriepengerOre": "7200000",
+        "trekkfriOre": "7200000",
+        "trekkpliktigOre": "0",
+        "juneSalaryOre": "5000000",
+        "holidayDeductionOre": "5769231",
+        "salaryAdjustmentOre": "-769231",
+        "juneGrossPayoutOre": "6430769"
+      },
+      "derivation": [
+        "12.0% of 600,000.00 NOK = 72,000.00 NOK (7,200,000 øre)",
+        "Auto monthly = 50,000.00 NOK (5,000,000 øre)",
+        "30/26 deduction = HALF_UP(5,000,000 * 30 / 26) = 5,769,231 øre; adjustment = -769,231 øre; June payout = 6,430,769 øre"
+      ]
+    },
+    {
+      "id": "NO-FP-2026-SPOT3-102-60PLUS-500K",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "no-ferieloven-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "Ferieloven-s10-3",
+        "docs/LAW-SPEC.md#Case3"
+      ],
+      "input": {
+        "earningYear": "2026",
+        "basisNok": "500000",
+        "scheme": "10.2",
+        "age60Plus": true,
+        "includeJuneSettlement": false,
+        "customMonthly": false,
+        "uncapped6G": false,
+        "sameYearPayout": false
+      },
+      "expected": {
+        "baseFeriepengerOre": "5100000",
+        "extra60Ore": "1150000",
+        "totalFeriepengerOre": "6250000",
+        "trekkfriOre": "5100000",
+        "trekkpliktigOre": "1150000",
+        "extra60CappedBy6G": false,
+        "juneGrossPayoutOre": "6250000"
+      },
+      "derivation": [
+        "500,000 <= 6G (819,294), so 10.2% base = 51,000.00 NOK and +2.3% extra = 11,500.00 NOK",
+        "Total earned = 62,500.00 NOK (6,250,000 øre); trekkfri = 5,100,000 øre; trekkpliktig = 1,150,000 øre"
+      ]
+    },
+    {
+      "id": "NO-FP-2026-SPOT4-120-60PLUS-600K",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "no-ferieloven-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "Ferieloven-s10-3",
+        "docs/LAW-SPEC.md#Case4"
+      ],
+      "input": {
+        "earningYear": "2026",
+        "basisNok": "600000",
+        "scheme": "12.0",
+        "age60Plus": true,
+        "includeJuneSettlement": false,
+        "customMonthly": false,
+        "uncapped6G": false,
+        "sameYearPayout": false
+      },
+      "expected": {
+        "baseFeriepengerOre": "7200000",
+        "extra60Ore": "1380000",
+        "totalFeriepengerOre": "8580000",
+        "trekkfriOre": "7200000",
+        "trekkpliktigOre": "1380000",
+        "extra60CappedBy6G": false,
+        "juneGrossPayoutOre": "8580000"
+      },
+      "derivation": [
+        "600,000 <= 6G (819,294), so 12.0% base = 72,000.00 NOK and +2.3% extra = 13,800.00 NOK",
+        "Total earned = 85,800.00 NOK (8,580,000 øre); trekkfri = 7,200,000 øre; trekkpliktig = 1,380,000 øre"
+      ]
+    },
+    {
+      "id": "NO-FP-2026-SPOT5-120-60PLUS-1M-6GCAP",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "no-ferieloven-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "Ferieloven-s10-3",
+        "NAV-1G-2026",
+        "docs/LAW-SPEC.md#Case5"
+      ],
+      "input": {
+        "earningYear": "2026",
+        "basisNok": "1000000",
+        "scheme": "12.0",
+        "age60Plus": true,
+        "includeJuneSettlement": false,
+        "customMonthly": false,
+        "uncapped6G": false,
+        "sameYearPayout": false
+      },
+      "expected": {
+        "sixGOre": "81929400",
+        "baseFeriepengerOre": "12000000",
+        "extra60EligibleOre": "81929400",
+        "extra60Ore": "1884376",
+        "extra60UncappedOre": "2300000",
+        "extra60CappedBy6G": true,
+        "excessOver6GOre": "18070600",
+        "totalFeriepengerOre": "13884376",
+        "trekkfriOre": "12000000",
+        "trekkpliktigOre": "1884376"
+      },
+      "derivation": [
+        "2026 1G = 136,549 NOK -> 6G = 819,294 NOK (81,929,400 øre)",
+        "12.0% base on 1,000,000 NOK = 120,000.00 NOK (12,000,000 øre)",
+        "+2.3% capped at 819,294 NOK = HALF_UP(81,929,400 * 230 / 10,000) = HALF_UP(1,884,376.2) = 1,884,376 øre (18,843.76 NOK)",
+        "Total = 138,843.76 NOK (13,884,376 øre); excess above 6G = 180,706.00 NOK (18,070,600 øre)"
+      ]
+    },
+    {
+      "id": "NO-FP-2025-102-60PLUS-1M-6GCAP",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "no-ferieloven-2025",
+      "evaluationDate": "2025-06-01",
+      "sourceRefs": [
+        "Ferieloven-s10-3",
+        "NAV-1G-2025"
+      ],
+      "input": {
+        "earningYear": "2025",
+        "basisNok": "1000000",
+        "scheme": "10.2",
+        "age60Plus": true,
+        "includeJuneSettlement": false,
+        "customMonthly": false,
+        "uncapped6G": false,
+        "sameYearPayout": false
+      },
+      "expected": {
+        "sixGOre": "78096000",
+        "baseFeriepengerOre": "10200000",
+        "extra60EligibleOre": "78096000",
+        "extra60Ore": "1796208",
+        "extra60CappedBy6G": true,
+        "excessOver6GOre": "21904000",
+        "totalFeriepengerOre": "11996208"
+      },
+      "derivation": [
+        "2025 1G = 130,160 NOK -> 6G = 780,960 NOK (78,096,000 øre)",
+        "10.2% base on 1,000,000 NOK = 102,000.00 NOK (10,200,000 øre)",
+        "+2.3% capped at 780,960 NOK = 1,796,208 øre exact; total = 11,996,208 øre"
+      ]
+    },
+    {
+      "id": "NO-FP-2025-120-60PLUS-1M-UNCAPPED",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "no-ferieloven-2025",
+      "evaluationDate": "2025-06-01",
+      "sourceRefs": [
+        "Ferieloven-s10-tariff-exception"
+      ],
+      "input": {
+        "earningYear": "2025",
+        "basisNok": "1000000",
+        "scheme": "12.0",
+        "age60Plus": true,
+        "includeJuneSettlement": false,
+        "customMonthly": false,
+        "uncapped6G": true,
+        "sameYearPayout": false
+      },
+      "expected": {
+        "baseFeriepengerOre": "12000000",
+        "extra60Ore": "2300000",
+        "extra60CappedBy6G": false,
+        "excessOver6GOre": "0",
+        "totalFeriepengerOre": "14300000"
+      },
+      "derivation": [
+        "Tariff exception lifts the 6G cap: 12.0% + 2.3% = 14.3% of 1,000,000 NOK = 143,000.00 NOK (14,300,000 øre)"
+      ]
+    },
+    {
+      "id": "NO-FP-2026-SLUTTOPPGJOR-500K",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "no-ferieloven-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "Skatteetaten-sluttoppgjor"
+      ],
+      "input": {
+        "earningYear": "2026",
+        "basisNok": "500000",
+        "scheme": "12.0",
+        "age60Plus": false,
+        "includeJuneSettlement": false,
+        "customMonthly": false,
+        "uncapped6G": false,
+        "sameYearPayout": true
+      },
+      "expected": {
+        "baseFeriepengerOre": "6000000",
+        "trekkfriOre": "0",
+        "trekkpliktigOre": "6000000",
+        "juneSalaryOre": "0",
+        "holidayDeductionOre": "0",
+        "salaryAdjustmentOre": "0",
+        "juneGrossPayoutOre": "6000000"
+      },
+      "derivation": [
+        "Same-year payout (sluttoppgjør) makes 100% of earned feriepenger (60,000.00 NOK) trekkpliktig with trekkfri = 0"
+      ]
+    },
+    {
+      "id": "NO-FP-2026-ZERO-BASIS",
+      "kind": "boundary",
+      "origin": "historical-regression",
+      "ruleVersion": "no-ferieloven-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "NO-FERIEPENGER-P2-001"
+      ],
+      "input": {
+        "earningYear": "2026",
+        "basisNok": "0",
+        "scheme": "12.0",
+        "age60Plus": true,
+        "includeJuneSettlement": true,
+        "customMonthly": false,
+        "uncapped6G": false,
+        "sameYearPayout": false
+      },
+      "expected": {
+        "baseFeriepengerOre": "0",
+        "extra60Ore": "0",
+        "totalFeriepengerOre": "0",
+        "juneSalaryOre": "0",
+        "holidayDeductionOre": "0",
+        "salaryAdjustmentOre": "0",
+        "juneGrossPayoutOre": "0",
+        "extra60CappedBy6G": false
+      },
+      "derivation": [
+        "Zero holiday pay basis yields zero across all derived monetary outputs without negative zero"
+      ]
+    },
+    {
+      "id": "NO-FP-2026-CUSTOM-MONTHLY-600K-60K",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "no-ferieloven-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "Ferieloven-s10-26virkedager"
+      ],
+      "input": {
+        "earningYear": "2026",
+        "basisNok": "600000",
+        "scheme": "10.2",
+        "age60Plus": false,
+        "includeJuneSettlement": true,
+        "customMonthly": true,
+        "monthlyNok": "60000",
+        "uncapped6G": false,
+        "sameYearPayout": false
+      },
+      "expected": {
+        "baseFeriepengerOre": "6120000",
+        "juneSalaryOre": "6000000",
+        "holidayDeductionOre": "5769231",
+        "salaryAdjustmentOre": "230769",
+        "juneGrossPayoutOre": "6350769"
+      },
+      "derivation": [
+        "10.2% of 600,000 = 61,200.00 NOK (6,120,000 øre)",
+        "Custom June salary = 60,000.00 NOK; 25/26 deduction = HALF_UP(6,000,000 * 25 / 26) = 5,769,231 øre",
+        "Adjustment = +230,769 øre; June payout = 6,350,769 øre"
+      ]
+    },
+    {
+      "id": "NO-FP-2026-ROUND-EDGE-DECIMAL-BASIS",
+      "kind": "rounding-edge",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "no-ferieloven-2026",
+      "evaluationDate": "2026-06-01",
+      "sourceRefs": [
+        "Ferieloven-s10-ore-rounding"
+      ],
+      "input": {
+        "earningYear": "2026",
+        "basisNok": "123456.78",
+        "scheme": "10.2",
+        "age60Plus": true,
+        "includeJuneSettlement": false,
+        "customMonthly": false,
+        "uncapped6G": false,
+        "sameYearPayout": false
+      },
+      "expected": {
+        "basisOre": "12345678",
+        "baseFeriepengerOre": "1259259",
+        "extra60Ore": "283951",
+        "totalFeriepengerOre": "1543210"
+      },
+      "derivation": [
+        "123,456.78 NOK = 12,345,678 øre",
+        "Base 10.2%: 12,345,678 * 1020 / 10,000 = 1,259,259.156 -> 1,259,259 øre",
+        "Extra 2.3%: 12,345,678 * 230 / 10,000 = 283,950.594 -> 283,951 øre",
+        "Total = 1,259,259 + 283,951 = 1,543,210 øre"
+      ]
+    }
+  ],
+  "r230Probes": {
+    "amount": {
+      "basis": "NO-FP-AMOUNT-001: Non-negative NOK with up to 2 decimals (øre), rejecting negatives, excess precision, and malformed grouping",
+      "digits": 2,
+      "decimal": ".",
+      "group": ",",
+      "allowGrouping": true,
+      "allowSpaceGrouping": true,
+      "signed": false,
+      "empty": null,
+      "zero": 0,
+      "min": "0",
+      "max": "10000000000",
+      "grouped": [
+        "600,000.50",
+        60000050
+      ],
+      "extra": [
+        [
+          "600 000",
+          60000000
+        ],
+        [
+          "600000,50",
+          null
+        ],
+        [
+          "100000000",
+          10000000000
+        ],
+        [
+          "100000000.01",
+          null
+        ],
+        [
+          "-1",
+          null
+        ]
+      ]
+    },
+    "fields": {
+      "basisNokField": {
+        "basis": "NO-FP-FIELD-BASIS-001: Invalid basisNok retracts totalFeriepengerOre and recovers cleanly",
+        "field": "basisNok",
+        "outputId": "totalFeriepengerOre",
+        "evaluationDate": "2026-06-01",
+        "valid": [
+          "600000",
+          7200000
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "-500",
+            null
+          ],
+          [
+            "1.234",
+            null
+          ],
+          [
+            "1,23",
+            null
+          ],
+          [
+            "100000001",
+            null
+          ],
+          [
+            "0",
+            0
+          ],
+          [
+            "600000",
+            7200000
+          ]
+        ]
+      },
+      "customMonthlyField": {
+        "basis": "NO-FP-FIELD-MONTHLY-001: Invalid custom monthlyNok retracts juneGrossPayoutOre when customMonthly is enabled",
+        "field": "monthlyNok",
+        "outputId": "juneGrossPayoutOre",
+        "evaluationDate": "2026-06-01",
+        "valid": [
+          {
+            "customMonthly": true,
+            "monthlyNok": "50000"
+          },
+          6430769
+        ],
+        "cases": [
+          [
+            {
+              "customMonthly": true,
+              "monthlyNok": "-100"
+            },
+            null
+          ],
+          [
+            {
+              "customMonthly": true,
+              "monthlyNok": "100000001"
+            },
+            null
+          ],
+          [
+            {
+              "customMonthly": true,
+              "monthlyNok": "50000.123"
+            },
+            null
+          ],
+          [
+            {
+              "customMonthly": true,
+              "monthlyNok": "60000"
+            },
+            6276923
+          ],
+          [
+            {
+              "customMonthly": true,
+              "monthlyNok": "50000"
+            },
+            6430769
+          ]
+        ]
+      }
+    },
+    "boundaries": {
+      "sixGCap2026Boundary": {
+        "basis": "NO-FP-BOUNDARY-6G-2026: Age 60+ +2.3% caps strictly at 6G = 819,294.00 NOK (81,929,400 øre)",
+        "field": "basisNok",
+        "outputId": "extra60CappedBy6G",
+        "evaluationDate": "2026-06-01",
+        "before": [
+          {
+            "earningYear": "2026",
+            "age60Plus": true,
+            "uncapped6G": false,
+            "basisNok": "819293.99"
+          },
+          false
+        ],
+        "at": [
+          {
+            "earningYear": "2026",
+            "age60Plus": true,
+            "uncapped6G": false,
+            "basisNok": "819294"
+          },
+          false
+        ],
+        "after": [
+          {
+            "earningYear": "2026",
+            "age60Plus": true,
+            "uncapped6G": false,
+            "basisNok": "819294.01"
+          },
+          true
+        ]
+      },
+      "sixGCap2025Boundary": {
+        "basis": "NO-FP-BOUNDARY-6G-2025: 2025 earning year caps Age 60+ +2.3% at 6G = 780,960.00 NOK (78,096,000 øre)",
+        "field": "basisNok",
+        "outputId": "extra60CappedBy6G",
+        "evaluationDate": "2025-06-01",
+        "before": [
+          {
+            "earningYear": "2025",
+            "age60Plus": true,
+            "uncapped6G": false,
+            "basisNok": "780959.99"
+          },
+          false
+        ],
+        "at": [
+          {
+            "earningYear": "2025",
+            "age60Plus": true,
+            "uncapped6G": false,
+            "basisNok": "780960"
+          },
+          false
+        ],
+        "after": [
+          {
+            "earningYear": "2025",
+            "age60Plus": true,
+            "uncapped6G": false,
+            "basisNok": "780960.01"
+          },
+          true
+        ]
+      }
+    }
+  }
+}

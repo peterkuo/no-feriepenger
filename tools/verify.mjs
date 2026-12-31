@@ -434,3 +434,131 @@ test('interactive controls with ids in index.html are wired in scripts', () => {
     assert.ok(wired, `Orphan <${tag} id="${id}"> in index.html is never referenced by any script`);
   }
 });
+
+test('calculator-kit single-engine strict evaluate(), independent Oracles, and 1,200 invariant checks', () => {
+  const CK = createRequire(import.meta.url)('../calc-kit.js');
+  const oracleDoc = JSON.parse(read('tools/oracles/index.json'));
+  const desc = JSON.parse(read('tools/calculator-kit/descriptor.json'));
+
+  // Privacy default-deny check (R053 personal salary tool)
+  assert.equal(desc.privacy.share, 'none');
+  assert.deepEqual(desc.privacy.shareFields, []);
+  assert.equal(desc.privacy.allowSensitiveShare, false);
+
+  // Every independent Oracle case passes via calc.evaluate()
+  for (const oc of oracleDoc.cases) {
+    const res = calc.evaluate(oc.input, oc.evaluationDate ? { evaluationDate: oc.evaluationDate } : {});
+    assert.equal(res.ok, true, `Oracle ${oc.id} failed: ${res.reason}`);
+    for (const [k, want] of Object.entries(oc.expected)) {
+      const got = res[k];
+      assert.equal(typeof want === 'boolean' ? got : String(got), want, `Oracle ${oc.id} field ${k}`);
+    }
+  }
+
+  // Strict invalid draft rejections (no silent clamping in evaluate())
+  for (const bad of ['', '-500', '1.234', '600000,50', '100000001']) {
+    const r = calc.evaluate({ earningYear: '2026', basisNok: bad, scheme: '12.0', age60Plus: false, includeJuneSettlement: true, customMonthly: false, uncapped6G: false, sameYearPayout: false });
+    assert.equal(r.ok, false, `Expected rejection for basisNok=${JSON.stringify(bad)}`);
+    assert.equal(r.errorField, 'basisNok');
+  }
+  const badMonthly = calc.evaluate({ earningYear: '2026', basisNok: '600000', scheme: '12.0', age60Plus: false, includeJuneSettlement: true, customMonthly: true, monthlyNok: '-100', uncapped6G: false, sameYearPayout: false });
+  assert.equal(badMonthly.ok, false);
+  assert.equal(badMonthly.errorField, 'monthlyNok');
+
+  // Strict amount parser rejects European comma decimal & negative input
+  assert.equal(CK.parseStrictInputNumber('600000,50', { digits: 2, decimal: '.', group: ',', allowGrouping: true, allowSpaceGrouping: true, signed: false }).status, 'invalid');
+  assert.equal(CK.parseStrictInputNumber('-500', { digits: 2, decimal: '.', group: ',', allowGrouping: true, allowSpaceGrouping: true, signed: false }).status, 'invalid');
+
+  // 1,200 deterministic property invariant checks
+  let seed = 20261231;
+  const next = () => {
+    seed = (seed + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return (t ^ (t >>> 14)) >>> 0;
+  };
+  for (let i = 0; i < 1200; i++) {
+    const earningYear = next() % 2 === 0 ? '2025' : '2026';
+    const ore = next() % 10 === 0 ? next() % 1_000_000_000 : next() % 150_000_000;
+    const customMonthly = next() % 2 === 1;
+    const r = calc.calculateFeriepenger({
+      earningYear,
+      basisNok: ore / 100,
+      scheme: next() % 2 === 0 ? '10.2' : '12.0',
+      age60Plus: next() % 2 === 1,
+      includeJuneSettlement: next() % 2 === 1,
+      customMonthly,
+      monthlyNok: (next() % 20_000_000) / 100,
+      uncapped6G: next() % 2 === 1,
+      sameYearPayout: next() % 2 === 1
+    });
+    assert.equal(r.baseFeriepengerOre + r.extra60Ore, r.totalFeriepengerOre);
+    assert.equal(r.trekkfriOre + r.trekkpliktigOre, r.totalFeriepengerOre);
+    assert.equal(r.juneSalaryOre - r.holidayDeductionOre, r.salaryAdjustmentOre);
+    assert.equal(r.totalFeriepengerOre + r.salaryAdjustmentOre, r.juneGrossPayoutOre);
+  }
+});
+
+test('non-destructive v1->v2 migration, rollback drill, CSV safety, and NO-FERIEPENGER-P2-001 guard', () => {
+  // Verify NO-FERIEPENGER-P2-001 protections remain wired
+  const appCode = read('app.js');
+  const cssCode = read('style.css');
+  assert.match(appCode, /holidayDeductionOre \? '−' : ''/);
+  assert.match(appCode, /parseStrictInputNumber/);
+  assert.match(cssCode, /body \.pending-value\s*\{\s*display:\s*none\s*!important;\s*\}/);
+  assert.ok(messages.en.draftAlertBasis && messages.nb.draftAlertBasis);
+  assert.ok(messages.en.draftAlertMonthly && messages.nb.draftAlertMonthly);
+
+  // Dual-track CSV preserves negative validated numbers while escaping formula strings
+  const csv = calc.buildCsvContent([
+    ['=CMD()', '  +SUM(A1)'],
+    ['Deduction', -57692.31]
+  ]);
+  assert.ok(csv.startsWith('\uFEFF'));
+  assert.ok(csv.includes("'=CMD()"));
+  assert.ok(csv.includes("'  +SUM(A1)"));
+  assert.ok(csv.includes('Deduction,-57692.31'));
+
+  // Extract and exercise loadState/saveState migration & rollback directly from app.js
+  const headerSlice = appCode.slice(0, appCode.indexOf('const el ='));
+  const keysSlice = appCode.slice(appCode.indexOf('const STORAGE_STATE_KEY ='), appCode.indexOf('const language ='));
+  const fnsSlice = appCode.slice(appCode.indexOf('function normalizePersistedState('), appCode.indexOf('let state = loadState();'));
+  const store = new Map();
+  const storage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  };
+  const snippet = `${headerSlice}\n${keysSlice}\n${fnsSlice}\nmodule.exports = { loadState, saveState, STORAGE_STATE_KEY, STORAGE_STATE_V2_KEY };`;
+  const mod = { exports: {} };
+  runInNewContext(snippet, {
+    globalThis: { noFeriepengerCalc: calc },
+    localStorage: storage,
+    module: mod,
+    exports: mod.exports
+  });
+  const { loadState, saveState, STORAGE_STATE_KEY, STORAGE_STATE_V2_KEY } = mod.exports;
+
+  // 1) Legacy v1 -> v2 upgrade preserves every field
+  const initialV1 = { earningYear: '2025', basisNok: 750000, scheme: '10.2', age60Plus: true, includeJuneSettlement: true, customMonthly: true, monthlyNok: 62000, uncapped6G: true, sameYearPayout: true, activeTab: 'breakdown' };
+  storage.setItem(STORAGE_STATE_KEY, JSON.stringify(initialV1));
+  const loaded = loadState();
+  assert.deepEqual({ ...loaded }, initialV1);
+  assert.equal(JSON.parse(storage.getItem(STORAGE_STATE_V2_KEY)).schemaVersion, 2);
+
+  // 2) v2 edit writes lossless v1 mirror -> simulate rollback (remove v2, edit v1) -> re-upgrade picks up v1 edit
+  saveState({ ...loaded, basisNok: 820000 });
+  assert.equal(JSON.parse(storage.getItem(STORAGE_STATE_KEY)).basisNok, 820000);
+  storage.removeItem(STORAGE_STATE_V2_KEY);
+  storage.setItem(STORAGE_STATE_KEY, JSON.stringify({ ...initialV1, basisNok: 910000 }));
+  assert.equal(loadState().basisNok, 910000);
+  assert.equal(JSON.parse(storage.getItem(STORAGE_STATE_V2_KEY)).basisNok, 910000);
+
+  // 3) Corrupt v2 JSON & future schemaVersion are preserved untouched (never overwritten from v1)
+  storage.setItem(STORAGE_STATE_V2_KEY, '{corrupt');
+  loadState();
+  assert.equal(storage.getItem(STORAGE_STATE_V2_KEY), '{corrupt');
+  storage.setItem(STORAGE_STATE_V2_KEY, JSON.stringify({ schemaVersion: 99, basisNok: 123456 }));
+  loadState();
+  assert.equal(JSON.parse(storage.getItem(STORAGE_STATE_V2_KEY)).schemaVersion, 99);
+});
